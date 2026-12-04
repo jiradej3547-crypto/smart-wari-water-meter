@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0d2a33">
+    <title>เข้าสู่ระบบ · Smart WARI</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap">
+    <style>
+        :root {
+            --ink: #0d2a33; --ink-2: #16414d; --deep: #081a20;
+            --aqua: #3aa6c6; --brass: #dcb56d;
+            --text: #e8f1f3; --muted: #8fa9b1; --line: rgba(255,255,255,.12);
+            --red: #ff8f8f;
+        }
+        *, *::before, *::after { box-sizing: border-box; }
+        body {
+            margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 20px;
+            font-family: 'IBM Plex Sans Thai', 'Noto Sans Thai', system-ui, sans-serif; color: var(--text);
+            background:
+                radial-gradient(900px 500px at 15% -10%, rgba(58,166,198,.22), transparent 60%),
+                radial-gradient(700px 500px at 100% 110%, rgba(220,181,109,.12), transparent 55%),
+                var(--deep);
+        }
+        .wrap { width: 100%; max-width: 410px; }
+        .brand { text-align: center; margin-bottom: 26px; }
+        .mark { width: 64px; height: 64px; margin: 0 auto 14px; display: block; }
+        h1 { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: .02em; }
+        h1 span { color: var(--brass); }
+        .tag { margin: 6px 0 0; font-size: 14px; color: var(--muted); }
+        .card {
+            padding: 28px 26px 22px; border-radius: 18px; border: 1px solid var(--line);
+            background: linear-gradient(180deg, rgba(255,255,255,.07), rgba(255,255,255,.03));
+            box-shadow: 0 30px 70px -25px rgba(0,0,0,.7); backdrop-filter: blur(6px);
+        }
+        label { display: block; margin: 0 0 6px; font-size: 13px; color: var(--muted); }
+        .field { margin-bottom: 16px; position: relative; }
+        input {
+            width: 100%; height: 46px; padding: 0 14px; border-radius: 11px; border: 1px solid var(--line);
+            background: rgba(4,16,20,.55); color: #fff; font: inherit; font-size: 15px;
+        }
+        input::placeholder { color: #5f7b84; }
+        input:focus-visible { outline: 2px solid var(--aqua); outline-offset: 1px; border-color: transparent; }
+        .eye { position: absolute; right: 6px; bottom: 6px; height: 34px; padding: 0 10px; border: 0; border-radius: 8px;
+               background: transparent; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+        .eye:hover { color: #fff; }
+        .eye:focus-visible { outline: 2px solid var(--aqua); }
+        #p { padding-right: 62px; }
+        .err { display: none; margin: 0 0 14px; padding: 10px 12px; border-radius: 10px; font-size: 13px; text-align: center;
+               color: var(--red); background: rgba(255,120,120,.1); border: 1px solid rgba(255,120,120,.25); }
+        .err.show { display: block; }
+        .go { width: 100%; height: 48px; border: 0; border-radius: 11px; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer;
+              color: #06222b; background: linear-gradient(180deg, #e7c887, var(--brass)); box-shadow: 0 10px 24px -10px rgba(220,181,109,.7); }
+        .go:hover { filter: brightness(1.05); }
+        .go:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+        .go:disabled { opacity: .6; cursor: wait; }
+        .who { margin: 18px 0 0; padding-top: 16px; border-top: 1px solid var(--line); display: grid; gap: 6px; font-size: 12.5px; color: var(--muted); }
+        .who b { color: var(--text); font-weight: 600; }
+        .foot { margin-top: 18px; text-align: center; font-size: 12px; color: #5f7b84; }
+        @media (prefers-reduced-motion: no-preference) {
+            .card { animation: rise .5s ease-out both; }
+            @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+        }
+    </style>
+</head>
+<body>
+    <main class="wrap">
+        <div class="brand">
+            <svg class="mark" viewBox="0 0 64 64" aria-hidden="true">
+                <circle cx="32" cy="32" r="30" fill="#0d2a33" stroke="#dcb56d" stroke-width="2"/>
+                <path d="M32 13c-2 5.5-10.5 12-10.5 20a10.5 10.5 0 0 0 21 0c0-8-8.5-14.5-10.5-20z" fill="#f2f5f4"/>
+                <path d="M25 36c2.5 3 5 4.2 8 4.2" fill="none" stroke="#3aa6c6" stroke-width="2.2" stroke-linecap="round"/>
+            </svg>
+            <h1>Smart <span>WARI</span></h1>
+            <p class="tag">ระบบบริหารการใช้น้ำ</p>
+        </div>
+
+        <form class="card" id="loginForm" autocomplete="on">
+            <div class="field">
+                <label for="u">ชื่อผู้ใช้</label>
+                <input id="u" name="username" type="text" autocomplete="username" required autofocus placeholder="เช่น 111/8, admin, dev">
+            </div>
+            <div class="field">
+                <label for="p">รหัสผ่าน</label>
+                <input id="p" name="password" type="password" autocomplete="current-password" required>
+                <button type="button" class="eye" id="eye" aria-label="แสดงรหัสผ่าน" aria-pressed="false">แสดง</button>
+            </div>
+            <p class="err" id="err" role="alert"></p>
+            <button class="go" type="submit" id="btn">เข้าสู่ระบบ</button>
+
+            <div class="who">
+                <span><b>ลูกบ้าน</b> ใช้บ้านเลขที่หรือรหัสมิเตอร์ของบ้าน เปลี่ยนรหัสผ่านได้เองหลังเข้าสู่ระบบ</span>
+                <span><b>นิติบุคคล</b> เข้าด้วยบัญชี admin เพื่อดูภาพรวมโครงการ</span>
+                <span><b>ผู้พัฒนา</b> เข้าด้วยบัญชี dev</span>
+            </div>
+        </form>
+        <p class="foot">Smart WARI · อ่านมิเตอร์น้ำอัตโนมัติด้วย AI</p>
+    </main>
+
+    <script>
+        const $ = id => document.getElementById(id);
+        $('eye').addEventListener('click', () => {
+            const show = $('p').type === 'password';
+            $('p').type = show ? 'text' : 'password';
+            $('eye').textContent = show ? 'ซ่อน' : 'แสดง';
+            $('eye').setAttribute('aria-pressed', show);
+            $('eye').setAttribute('aria-label', show ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน');
+        });
+        $('loginForm').addEventListener('submit', async e => {
+            e.preventDefault();
+            const err = $('err'), btn = $('btn');
+            err.classList.remove('show');
+            btn.disabled = true; btn.textContent = 'กำลังเข้าสู่ระบบ...';
+            try {
+                const res = await fetch('/api/login', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username: $('u').value.trim(), password: $('p').value })
+                });
+                const d = await res.json();
+                if (d.status === 'success' && d.redirect) {
+                    try { sessionStorage.setItem('smartwari.role', d.role || ''); } catch (x) {}   // dashboard ใช้ซ่อน/แสดงเมนูเฉพาะ dev
+                    try { sessionStorage.setItem('smartwari.token', d.token || ''); } catch (x) {}   // โทเคน dev: เซิร์ฟเวอร์ใช้ตรวจสิทธิ์ตอนเปลี่ยนโหมดบอร์ด
+                    location.href = d.redirect; return;
+                }
+                err.textContent = d.message || 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง';
+            } catch (x) { err.textContent = 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง'; }
+            err.classList.add('show');
+            btn.disabled = false; btn.textContent = 'เข้าสู่ระบบ';
+            $('p').select();
+        });
+    </script>
+</body>
+</html>

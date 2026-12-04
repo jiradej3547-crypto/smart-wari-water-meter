@@ -1,0 +1,857 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light">
+    <meta name="theme-color" content="#0d2a33">
+    <title>Smart WARI · รายงานการใช้น้ำประจำบ้าน</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,500;9..144,600&display=swap">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <style>
+        /* Smart WARI — โทนเดียวกับ dashboard: น้ำเงินเข้มแบบท้องทะเล + กระเบื้องขาว + ทองเหลือง (ทองเหลืองใช้กับ "เงิน" และข้อต่อมิเตอร์) */
+        :root {
+            --ink: #0d2a33; --ink-2: #16414d; --porcelain: #f2f5f4; --paper: #fff;
+            --line: #d9e1e0; --line-soft: #e8eeed; --text: #14262c; --muted: #566a71; --faint: #81949a;
+            --aqua: #1f6f8b; --aqua-soft: #e4eff3; --brass: #94661a; --brass-soft: #f5ebd7; --brass-light: #dcb56d;
+            --red: #b53a3a; --red-soft: #f8e7e7; --green: #24684a; --green-soft: #e3f1e9;
+            --font-ui: 'IBM Plex Sans Thai', 'Noto Sans Thai', 'Sarabun', system-ui, sans-serif;
+            --font-fig: 'Fraunces', 'IBM Plex Sans Thai', Georgia, serif;
+        }
+        *, *::before, *::after { box-sizing: border-box; }
+        body { margin: 0; font-family: var(--font-ui); font-size: 14px; line-height: 1.55; color: var(--text); background: var(--porcelain); -webkit-font-smoothing: antialiased; }
+        .num { font-variant-numeric: tabular-nums; }
+        .fig { font-family: var(--font-fig); font-weight: 600; letter-spacing: -.01em; }
+        .is-hidden { display: none !important; }
+        button { font: inherit; }
+        :focus-visible { outline: 2px solid var(--aqua); outline-offset: 2px; }
+
+        /* แถบบน */
+        .topbar { position: sticky; top: 0; z-index: 40; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; padding: 8px clamp(16px, 3vw, 32px);
+                  background: var(--ink); color: #e8f1f3; border-bottom: 1px solid rgba(220,181,109,.35); }
+        .brand { display: flex; align-items: center; gap: 11px; min-width: 0; }
+        .brand-mark { width: 34px; height: 34px; flex: none; }
+        .brand b { display: block; font-size: 16px; font-weight: 600; line-height: 1.15; }
+        .brand small { display: block; font-size: 12px; color: #9fb7be; }
+        .tb-actions { display: flex; align-items: center; gap: 8px; }
+        .tb-chip { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 12px; border-radius: 17px; background: rgba(255,255,255,.08); font-size: 12.5px; color: #cfe0e4; }
+        .tb-btn { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 13px; border-radius: 9px; border: 1px solid rgba(255,255,255,.18); background: transparent; color: #e8f1f3; font-size: 13px; cursor: pointer; text-decoration: none; }
+        .tb-btn:hover { background: rgba(255,255,255,.1); }
+        .dot { width: 8px; height: 8px; border-radius: 50%; background: #5fc79a; }
+        .dot.off { background: #d88; }
+
+        .page { width: 100%; max-width: 1240px; margin: 0 auto; padding: 26px clamp(16px, 3vw, 32px) 56px; display: grid; gap: 22px; }
+        .idbar { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; }
+        .idbar h1 { margin: 0; font-size: clamp(26px, 4vw, 34px); font-weight: 600; letter-spacing: -.01em; }
+        .idbar .sub { color: var(--muted); font-size: 13px; }
+        .pill { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 12px; font-size: 12px; font-weight: 500; background: #eaf0ef; color: var(--muted); white-space: nowrap; }
+        .pill--ok { background: var(--green-soft); color: var(--green); }
+        .pill--off { background: var(--red-soft); color: #9a2f2f; }
+        .pill--brass { background: var(--brass-soft); color: var(--brass); }
+
+        .alert { padding: 14px 18px; border-radius: 12px; background: #fbeaea; border: 1px solid #e8b9b9; color: #7d2323; }
+        .alert b { font-weight: 700; }
+
+        .panel { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 1px 2px rgba(13,42,51,.04); }
+        .panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 18px 22px; border-bottom: 1px solid var(--line-soft); }
+        .panel-head h2 { margin: 0; font-size: 17px; font-weight: 600; }
+        .panel-head p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+        .panel-body { padding: 20px 22px; }
+
+        /* ตัวเลขสรุป */
+        .kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        .kpi { padding: 22px 24px; border-right: 1px solid var(--line-soft); }
+        .kpi:last-child { border-right: 0; }
+        .kpi-label { color: var(--muted); font-size: 13px; }
+        .kpi-val { margin: 6px 0 4px; font-size: clamp(32px, 4.4vw, 44px); line-height: 1.1; color: var(--ink); }
+        .kpi--money .kpi-val { color: var(--brass); }
+        .kpi-unit { margin-left: 6px; font-size: 15px; font-family: var(--font-ui); font-weight: 500; color: var(--muted); }
+        .kpi-sub { color: var(--faint); font-size: 12.5px; }
+
+        /* หลักฐาน: การ์ดต้นเดือน/ปัจจุบันสมมาตร */
+        .proof-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+        .reading { display: flex; flex-direction: column; min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+        .reading--now { border-color: #8fc0cd; box-shadow: 0 0 0 3px rgba(31,111,139,.08); }
+        .reading-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 14px 18px 12px; }
+        .reading-head b { font-weight: 600; font-size: 15px; }
+        .reading-head time { color: var(--faint); font-size: 12.5px; }
+        /* ภาพถ่ายมิเตอร์: จัดเหมือนหน้าแอดมิน = ภาพจริงอยู่บน ภาพที่ AI ใช้อ่านอยู่ใต้ภาพ */
+        .shot { position: relative; display: block; aspect-ratio: 16 / 11; overflow: hidden; background: #0b1c22; cursor: zoom-in; }
+        .shot img { position: relative; z-index: 1; width: 100%; height: 100%; object-fit: contain; }
+        .shot-empty { position: absolute; inset: 0; display: none; place-items: center; color: #6d8a91; font-size: 13px; }
+        .shot.empty { cursor: default; }
+        .shot.empty .shot-empty { display: grid; }
+        .shot.empty img { visibility: hidden; }
+        .ai { padding: 10px 14px 12px; background: #0b1c22; border-top: 1px solid rgba(255,255,255,.07); cursor: zoom-in; }
+        .ai-cap { margin-bottom: 8px; font-size: 12px; color: #a3bbc1; }
+        .ai img { display: block; width: 100%; max-height: 112px; object-fit: contain; border-radius: 6px; background: #07151a; }
+        .ai.empty { cursor: default; }
+        .ai.empty img { display: none; }
+        .ai-empty { display: none; padding: 12px 0; text-align: center; font-size: 12.5px; color: #6d8a91; }
+        .ai.empty .ai-empty { display: block; }
+        .lightbox { position: fixed; inset: 0; z-index: 120; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 20px; background: rgba(6,18,23,.9); cursor: zoom-out; }
+        .lightbox.open { display: flex; }
+        .lightbox img { max-width: min(96vw, 1400px); max-height: 80vh; border-radius: 8px; background: #0b2128; }
+        .lightbox p { margin: 0; color: #cfe0e4; font-size: 13px; }
+        .lightbox .lb-close { position: absolute; right: 16px; top: 14px; width: 38px; height: 38px; border: 0; border-radius: 10px; background: rgba(255,255,255,.12); color: #fff; font-size: 18px; cursor: pointer; }
+
+        /* หน้าปัดมิเตอร์ (แบบที่ชอบ: ข้อต่อทองเหลือง + ตัวเรือน + ลูกล้อหมุน) */
+        .dial-zone { display: flex; flex-direction: column; align-items: center; padding: 20px 14px 16px; background: linear-gradient(180deg, #f7f9f9, #eef3f2); }
+        .meter-assembly { display: flex; align-items: center; justify-content: center; width: 100%; max-width: 330px; }
+        .brass-pipe { position: relative; flex: none; width: 36px; height: 48px; border-radius: 4px;
+                      background: linear-gradient(180deg, #d97706 0%, #f59e0b 30%, #b45309 70%, #78350f 100%);
+                      box-shadow: inset 0 2px 4px rgba(255,255,255,.4), 0 3px 6px rgba(0,0,0,.15); }
+        .brass-thread { position: absolute; inset: 5px 0; background: repeating-linear-gradient(90deg, rgba(0,0,0,.2) 0 3px, transparent 3px 6px); }
+        .meter-body { position: relative; z-index: 2; display: flex; align-items: center; justify-content: center; width: 208px; height: 208px; padding: 8px; flex: none;
+                      border-radius: 50%; border: 8px solid #94a3b8; background: linear-gradient(145deg, #f1f5f9, #cbd5e1);
+                      box-shadow: inset 0 4px 10px rgba(0,0,0,.15), 0 6px 16px rgba(15,23,42,.12); }
+        .meter-face { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; height: 100%; padding: 12px 8px; border-radius: 50%;
+                      background: #fff; border: 1.5px solid #e2e8f0; box-shadow: inset 0 2px 6px rgba(0,0,0,.05); }
+        .meter-face .lbl { font-size: 13px; font-weight: 700; color: #0f172a; letter-spacing: .01em; margin-bottom: 4px; }
+        .meter-face .unit { margin-top: 6px; font-size: 11px; color: var(--muted); }
+        .counter { display: flex; align-items: stretch; height: 32px; margin-top: 6px; background: #fff; border: 1.5px solid #64748b; border-radius: 5px; overflow: hidden; box-shadow: inset 0 2px 4px rgba(0,0,0,.15); }
+        .grp-black, .grp-red { display: flex; }
+        .grp-black { border: 2px solid #0f172a; border-radius: 3px 0 0 3px; }
+        .grp-red { border: 2px solid #ef4444; border-left: 0; border-radius: 0 3px 3px 0; }
+        .drum { position: relative; width: 20px; height: 28px; overflow: hidden; background: #fff; border-right: 1px solid #e2e8f0; }
+        .drum:last-child { border-right: 0; }
+        .drum-strip { position: absolute; inset: 0 0 auto 0; display: flex; flex-direction: column; transition: transform 1.2s cubic-bezier(.15,.85,.35,1.2); }
+        .drum-strip div { flex: none; height: 28px; line-height: 28px; text-align: center; font-weight: 800; font-size: 18px; font-family: var(--font-ui); }
+        .grp-black .drum-strip div { color: #0f172a; }
+        .grp-red .drum-strip div { color: #ef4444; }
+        .dial-zone.idle .meter-body { filter: grayscale(.4); opacity: .75; }
+
+        .reading-foot { padding: 14px 18px 18px; text-align: center; border-top: 1px solid var(--line-soft); }
+        .reading-val { font-size: 30px; color: var(--ink); line-height: 1.15; }
+        .reading-val small { margin-left: 5px; font-family: var(--font-ui); font-size: 14px; font-weight: 500; color: var(--muted); }
+        .reading-val.idle { font-size: 15px; font-family: var(--font-ui); font-weight: 500; color: var(--faint); }
+        .reading-meta { margin-top: 4px; color: var(--faint); font-size: 12.5px; }
+
+        /* สมการ */
+        .bill { margin-top: 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; padding: 24px 28px; border-radius: 12px; color: #e8f1f3; background: linear-gradient(135deg, var(--ink), var(--ink-2)); }
+        .eq-term { min-width: 96px; }
+        .eq-label { color: #9fb7be; font-size: 12.5px; }
+        .eq-val { font-size: 30px; line-height: 1.15; color: #fff; }
+        .eq-val small { margin-left: 5px; font-family: var(--font-ui); font-size: 13px; color: #9fb7be; font-weight: 500; }
+        .eq-op { font-size: 24px; color: #6e8d96; }
+        .eq-total { margin-left: auto; text-align: right; }
+        .eq-total .eq-val { font-size: 44px; color: var(--brass-light); }
+        .note { margin-top: 12px; color: var(--muted); font-size: 12.5px; }
+
+        /* กราฟ */
+        .seg { display: inline-flex; padding: 3px; border-radius: 10px; background: #eaf0ef; }
+        .seg button { height: 30px; padding: 0 13px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 13px; cursor: pointer; }
+        .seg button.on { background: #fff; color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(13,42,51,.15); }
+        .charts { display: grid; gap: 18px; }
+        .charts-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+        .chart-card { padding: 16px 18px 12px; border: 1px solid var(--line-soft); border-radius: 12px; background: #fbfcfc; }
+        .chart-card header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+        .chart-card h3 { margin: 0; font-size: 14px; font-weight: 600; }
+        .chart-card header .sub { display: block; margin-top: 1px; font-size: 12.5px; color: var(--muted); }
+        .chart-total { font-size: 19px; font-weight: 600; color: var(--aqua); line-height: 1.2; white-space: nowrap; }
+        .chart-total--money { color: var(--brass); }
+        .chart-box { position: relative; height: 240px; }
+        .chart-note { margin: 8px 0 0; font-size: 12px; color: var(--faint); line-height: 1.5; }
+
+        /* แผนที่ตำแหน่งมิเตอร์ของบ้าน */
+        .map-wrap { position: relative; height: 380px; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; }
+        #homeMap { position: absolute; inset: 0; background: #e9efee; z-index: 0; }
+        .map-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+        .picker { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+        .sel { height: 34px; padding: 0 28px 0 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; font-size: 13px; color: var(--ink); font-weight: 600; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5l5-5' fill='none' stroke='%23566a71' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 10px center; appearance: none; -webkit-appearance: none; }
+        .tool-btn { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); font-size: 13px; cursor: pointer; }
+        .tool-btn:hover { background: #f4f7f6; }
+        .tool-btn.dark { background: var(--ink); border-color: var(--ink); color: #fff; }
+        .map-info { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; margin-top: 12px; font-size: 13px; color: var(--muted); }
+        .map-info b { color: var(--ink); font-weight: 600; }
+        .map-info a { color: var(--aqua); text-decoration: underline; text-underline-offset: 3px; }
+        #mapPanel:fullscreen, #mapPanel.map-full { display: flex; flex-direction: column; border-radius: 0; border: 0; background: var(--paper); }
+        #mapPanel.map-full { position: fixed; inset: 0; z-index: 100; }
+        #mapPanel:fullscreen .panel-body, #mapPanel.map-full .panel-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+        #mapPanel:fullscreen .map-wrap, #mapPanel.map-full .map-wrap { flex: 1; height: auto; min-height: 0; }
+        body.no-scroll { overflow: hidden; }
+        .own-pin { position: relative; width: 40px; height: 51px; isolation: isolate; }
+        .own-pin svg { display: block; width: 40px; height: 51px; overflow: visible; filter: drop-shadow(0 2px 4px rgba(13, 42, 51, .5)); }
+        .own-pulse { position: absolute; left: 3px; top: 0; width: 34px; height: 34px; border-radius: 50%; background: rgba(31, 111, 139, .35); animation: ownPulse 2s ease-out infinite; z-index: -1; }
+        @keyframes ownPulse { 0% { transform: scale(.6); opacity: .9; } 100% { transform: scale(2.2); opacity: 0; } }
+        .own-tip { font-family: var(--font-ui); font-weight: 600; color: var(--ink); border: 0; box-shadow: 0 2px 8px rgba(13,42,51,.25); }
+        .pipe-flow { stroke-dasharray: 1 17; stroke-linecap: round; animation: pipeFlow 1.3s linear infinite; pointer-events: none; }
+        .pipe-flow.home-flow { stroke-dasharray: 7 15; stroke-linecap: butt; animation-duration: .9s; filter: drop-shadow(0 0 2px rgba(255,255,255,.9)); }
+        @keyframes pipeFlow { to { stroke-dashoffset: -22; } }
+        .tiles-soft { filter: saturate(.45) contrast(.92) brightness(1.04) sepia(.08) hue-rotate(150deg); }
+
+        /* ประวัติการอ่าน */
+        .hist { width: 100%; border-collapse: collapse; }
+        .hist th { padding: 10px 14px; text-align: left; font-size: 12.5px; font-weight: 500; color: var(--muted); background: #f7faf9; border-bottom: 1px solid var(--line-soft); }
+        .hist td { padding: 11px 14px; border-bottom: 1px solid var(--line-soft); }
+        .hist tr:last-child td { border-bottom: 0; }
+        .hist .r { text-align: right; }
+        .hist .val { font-weight: 600; color: var(--ink); }
+        .hist .empty { padding: 26px; text-align: center; color: var(--faint); }
+        .link-btn { border: 0; background: none; padding: 2px; font: inherit; font-size: 13px; color: var(--aqua); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+        .chart-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 12px 22px; background: #f6f9f8; border-bottom: 1px solid var(--line-soft); }
+
+        /* หน้าต่างเปลี่ยนรหัส */
+        .modal { position: fixed; inset: 0; z-index: 80; display: none; align-items: center; justify-content: center; padding: 20px; background: rgba(8,22,27,.62); backdrop-filter: blur(3px); }
+        .modal.open { display: flex; }
+        .modal-card { width: 100%; max-width: 400px; border-radius: 14px; background: #fff; box-shadow: 0 30px 80px -20px rgba(0,0,0,.5); }
+        .modal-card .panel-head { padding: 18px 22px; }
+        .modal-body { padding: 18px 22px 8px; }
+        .modal-body label { display: block; margin: 0 0 5px; color: var(--muted); font-size: 13px; }
+        .field { width: 100%; height: 42px; padding: 0 13px; margin-bottom: 14px; border: 1px solid var(--line); border-radius: 9px; font: inherit; font-size: 14px; background: #fbfcfc; }
+        .msg-err { margin: 0 0 12px; color: #9a2f2f; font-size: 13px; }
+        .modal-foot { display: flex; gap: 10px; padding: 14px 22px 20px; }
+        .btn { flex: 1; height: 42px; border-radius: 9px; border: 1px solid var(--ink); background: var(--ink); color: #fff; font-weight: 600; cursor: pointer; }
+        .btn:hover { background: var(--ink-2); }
+        .btn--ghost { background: #fff; color: var(--ink); border-color: var(--line); font-weight: 500; }
+        .btn--ghost:hover { background: #f4f7f6; }
+        .icon-btn { width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 18px; cursor: pointer; }
+        .icon-btn:hover { background: #eef3f2; }
+
+        @media (max-width: 900px) {
+            .kpis { grid-template-columns: 1fr; }
+            .kpi { border-right: 0; border-bottom: 1px solid var(--line-soft); }
+            .kpi:last-child { border-bottom: 0; }
+            .proof-grid, .charts-2 { grid-template-columns: 1fr; }
+            .eq-total { margin-left: 0; text-align: left; width: 100%; }
+        }
+        @media (max-width: 560px) {
+            .brand small, .hide-xs { display: none; }
+            .meter-body { width: 190px; height: 190px; }
+            .eq-op { display: none; }
+        }
+        @media (prefers-reduced-motion: reduce) { .drum-strip { transition: none; } }
+    </style>
+</head>
+<body>
+    <header class="topbar">
+        <div class="brand">
+            <svg class="brand-mark" viewBox="0 0 36 36" aria-hidden="true">
+                <circle cx="18" cy="18" r="16.5" fill="none" stroke="#dcb56d" stroke-width="1.5"/>
+                <path d="M18 8.5c-1 3-5.6 6.6-5.6 11a5.6 5.6 0 0 0 11.2 0c0-4.4-4.6-8-5.6-11z" fill="#f2f5f4"/>
+            </svg>
+            <div><b>Smart WARI</b><small>รายงานการใช้น้ำประจำบ้าน</small></div>
+        </div>
+        <nav class="tb-actions" aria-label="เมนู">
+            <span class="tb-chip hide-xs" id="nav-online"><span class="dot" id="nav-dot"></span><span id="nav-online-text">มิเตอร์ออนไลน์</span></span>
+            <button type="button" class="tb-btn" onclick="openChangePassModal()">เปลี่ยนรหัสผ่าน</button>
+            <a class="tb-btn" href="/">ออกจากระบบ</a>
+        </nav>
+    </header>
+
+    <main class="page">
+        <div class="idbar">
+            <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap">
+                <h1 class="fig" id="disp-house">กำลังโหลดข้อมูล...</h1>
+                <span class="pill" id="disp-zone">โซน -</span>
+            </div>
+            <div class="sub">รหัสมิเตอร์ <span class="num" id="disp-device" style="font-weight:600;color:var(--text)">-</span></div>
+        </div>
+
+        <div id="alert-box" class="alert is-hidden" role="alert"></div>
+
+        <section class="panel kpis" aria-label="สรุปรอบบิลนี้">
+            <div class="kpi kpi--money">
+                <div class="kpi-label">ยอดค่าน้ำที่ต้องชำระรอบนี้</div>
+                <div class="kpi-val fig"><span id="total-cost">0.00</span><span class="kpi-unit">บาท</span></div>
+                <div class="kpi-sub" id="stat-rate-info">อัตรา 20.00 บาท/m³</div>
+            </div>
+            <div class="kpi">
+                <div class="kpi-label">น้ำที่ใช้ไปในรอบนี้</div>
+                <div class="kpi-val fig"><span id="diff-usage">0</span><span class="kpi-unit">m³</span></div>
+                <div class="kpi-sub" id="diff-liters">≈ 0 ลิตร</div>
+            </div>
+            <div class="kpi">
+                <div class="kpi-label">บันทึกภาพล่าสุด</div>
+                <div class="kpi-val fig num" id="current-time-text" style="font-size:clamp(22px,3vw,28px)">--</div>
+                <div class="kpi-sub" id="sync-text">รอข้อมูลจากมิเตอร์</div>
+            </div>
+        </section>
+
+        <section class="panel" aria-labelledby="proof-title">
+            <div class="panel-head">
+                <div>
+                    <h2 id="proof-title">หลักฐานการอ่านมิเตอร์</h2>
+                    <p>ภาพถ่ายจริงที่หน้ามิเตอร์ และค่ามิเตอร์ต้นเดือนเทียบกับค่ามิเตอร์ล่าสุด</p>
+                </div>
+            </div>
+            <div class="panel-body">
+                <div class="proof-grid" id="proof-grid"></div>
+
+                <div class="bill" aria-label="สมการคำนวณค่าน้ำ">
+                    <div class="eq-term"><div class="eq-label">ค่ามิเตอร์ล่าสุด</div><div class="eq-val fig" id="math-curr-val">0</div></div>
+                    <div class="eq-op">−</div>
+                    <div class="eq-term"><div class="eq-label">ค่ามิเตอร์ต้นเดือน</div><div class="eq-val fig" id="math-prev-val">0</div></div>
+                    <div class="eq-op">=</div>
+                    <div class="eq-term"><div class="eq-label">น้ำที่ใช้</div><div class="eq-val fig" id="calc-diff-m3">0<small>m³</small></div></div>
+                    <div class="eq-op">×</div>
+                    <div class="eq-term"><div class="eq-label">อัตราค่าน้ำ</div><div class="eq-val fig" id="calc-unit-rate">20.00<small>฿/m³</small></div></div>
+                    <div class="eq-op">=</div>
+                    <div class="eq-total"><div class="eq-label">ค่าน้ำรอบนี้</div><div class="eq-val fig" id="calc-total-baht">0.00<small>บาท</small></div></div>
+                </div>
+                <p class="note">ค่าน้ำคิดจากเลขเต็มของมิเตอร์ (4 หลักสีดำ) ส่วนหลักสีแดงเป็นทศนิยมไว้ดูการไหลของน้ำเท่านั้น</p>
+            </div>
+        </section>
+
+        <section class="panel" id="mapPanel" aria-labelledby="map-title">
+            <div class="panel-head">
+                <div>
+                    <h2 id="map-title">ตำแหน่งมิเตอร์ของบ้านคุณ</h2>
+                    <p>แสดงเฉพาะมิเตอร์ของบ้านนี้ และท่อประปาที่ส่งน้ำมาถึงบ้านนี้</p>
+                </div>
+                <div class="map-tools">
+                    <label class="picker"><span>รูปแบบแผนที่</span>
+                        <select id="baseSelect" class="sel" aria-label="เลือกรูปแบบแผนที่">
+                            <option value="osm">ถนนทั่วไป</option>
+                            <option value="satellite">ภาพถ่ายดาวเทียม</option>
+                        </select>
+                    </label>
+                    <button type="button" class="tool-btn" id="homeBtn">ไปที่บ้านฉัน</button>
+                    <button type="button" class="tool-btn dark" id="fullBtn" aria-label="แผนที่เต็มจอ">เต็มจอ</button>
+                </div>
+            </div>
+            <div class="panel-body">
+                <div class="map-wrap"><div id="homeMap"></div></div>
+                <div class="map-info" id="map-info" role="status">กำลังโหลดตำแหน่งมิเตอร์...</div>
+            </div>
+        </section>
+
+        <section class="panel" aria-labelledby="trend-title">
+            <div class="panel-head">
+                <div>
+                    <h2 id="trend-title">แนวโน้มการใช้น้ำและค่าใช้จ่าย</h2>
+                    <p id="chart-desc">แสดงการใช้น้ำแบบ 24 ชั่วโมง</p>
+                </div>
+            </div>
+            <div class="chart-bar">
+                <span class="pill" id="period-badge">ช่วงวันนี้</span>
+                <div class="seg" role="group" aria-label="ช่วงเวลา">
+                    <button type="button" id="btn-period-24h" class="on" onclick="setResidentPeriod('24h')">24 ชม.</button>
+                    <button type="button" id="btn-period-weekly" onclick="setResidentPeriod('weekly')">7 วัน</button>
+                    <button type="button" id="btn-period-monthly" onclick="setResidentPeriod('monthly')">30 วัน</button>
+                    <button type="button" id="btn-period-yearly" onclick="setResidentPeriod('yearly')">รายปี</button>
+                </div>
+            </div>
+            <div class="panel-body charts">
+                <div class="chart-card">
+                    <header><div><h3>เลขสะสมบนหน้าปัดมิเตอร์</h3><span class="sub">ลูกบาศก์เมตร (m³) ไต่ระดับตามการใช้จริง</span></div><b class="chart-total num" id="res-dial-now">-</b></header>
+                    <div class="chart-box"><canvas id="residentCumulativeChart" aria-label="กราฟเลขสะสมบนหน้าปัด" role="img"></canvas></div>
+                </div>
+                <div class="charts-2">
+                    <div class="chart-card">
+                        <header><div><h3>น้ำที่ใช้</h3><span class="sub">ลูกบาศก์เมตร (m³) ตามช่วงเวลา</span></div><b class="chart-total num" id="res-usage-total">0.00 m³</b></header>
+                        <div class="chart-box"><canvas id="residentUsageChart" aria-label="กราฟปริมาณน้ำที่ใช้" role="img"></canvas></div>
+                        <p class="chart-note">แสดงปริมาณที่มิเตอร์วิ่งจริง รวมทศนิยม</p>
+                    </div>
+                    <div class="chart-card">
+                        <header><div><h3>ค่าน้ำสะสม</h3><span class="sub num" id="resident-rate-indicator">อัตรา 20.00 ฿/m³</span></div><b class="chart-total chart-total--money num" id="res-cost-total">0.00 ฿</b></header>
+                        <div class="chart-box"><canvas id="residentCostChart" aria-label="กราฟค่าน้ำสะสม" role="img"></canvas></div>
+                        <p class="chart-note">คิดเงินจากเลขเต็ม 4 หลักเท่านั้น ทศนิยมยังไม่คิดเงิน จึงเพิ่มขึ้นเป็นขั้นเมื่อครบ 1 m³</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="panel" aria-labelledby="hist-title">
+            <div class="panel-head">
+                <div>
+                    <h2 id="hist-title">ประวัติการอ่านมิเตอร์ล่าสุด</h2>
+                    <p>เลขที่ระบบบันทึกไว้ 10 ครั้งล่าสุด กด "ดูภาพ" เพื่อดูภาพถ่ายตอนนั้น</p>
+                </div>
+            </div>
+            <div style="overflow-x:auto">
+                <table class="hist">
+                    <thead><tr><th>วันเวลา</th><th class="r">เลขมิเตอร์ (m³)</th><th class="r">ภาพถ่าย</th></tr></thead>
+                    <tbody id="histBody"><tr><td colspan="3" class="empty">กำลังดึงข้อมูล...</td></tr></tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-label="ภาพมิเตอร์ขยาย">
+        <button type="button" class="lb-close" aria-label="ปิดภาพ">✕</button>
+        <img id="lb-img" alt="ภาพมิเตอร์ขยาย"><p id="lb-cap"></p>
+    </div>
+
+    <div id="changePassModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="cp-title">
+        <div class="modal-card">
+            <div class="panel-head">
+                <div><h2 id="cp-title">เปลี่ยนรหัสผ่าน</h2><p>ใช้เข้าสู่ระบบครั้งถัดไป</p></div>
+                <button type="button" class="icon-btn" onclick="closeChangePassModal()" aria-label="ปิด">✕</button>
+            </div>
+            <div class="modal-body">
+                <label for="old_pass">รหัสผ่านปัจจุบัน</label>
+                <input type="password" id="old_pass" class="field" autocomplete="current-password">
+                <label for="new_pass">รหัสผ่านใหม่</label>
+                <input type="password" id="new_pass" class="field" autocomplete="new-password">
+                <p id="modal_msg" class="msg-err is-hidden"></p>
+            </div>
+            <div class="modal-foot">
+                <button type="button" class="btn btn--ghost" onclick="closeChangePassModal()">ยกเลิก</button>
+                <button type="button" class="btn" onclick="submitChangePassword()">บันทึกรหัสใหม่</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const $ = id => document.getElementById(id);
+        const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const fmtI = n => String(Math.floor((Number(n) || 0) + 1e-6));                          // เลขเต็ม ใช้คิดค่าน้ำ
+        const fmtR = n => (Math.floor(((Number(n) || 0) + 1e-6) * 10) / 10).toFixed(1);        // ทศนิยม 1 ตำแหน่ง ตัด ไม่ปัด
+        const fmtBaht = n => (Number(n) || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+        const urlParams = new URLSearchParams(window.location.search);
+        const currentDeviceId = urlParams.get('device_id') || 'meter_001';
+        const TODAY_DAY = new Date().getDate();
+        let currentHouseNo = '', currentWaterPrice = 20.0, currentResidentPeriod = '24h', currentMeterVal = 0.0;
+
+        /* ---------- หน้าปัดมิเตอร์ (ข้อต่อทองเหลือง + ลูกล้อหมุน 4 หลักดำ + 1 หลักแดง) ---------- */
+        const DRUM_H = 28;
+        function buildDial(side, title) {
+            return `
+            <article class="reading ${side === 'now' ? 'reading--now' : ''}">
+                <header class="reading-head"><b>${title}</b><time class="num" id="${side}-time">-</time></header>
+                <div class="shot empty" id="${side}-shot" role="button" tabindex="0" aria-label="ขยายภาพถ่ายมิเตอร์${title}">
+                    <img id="${side}-img" alt="ภาพถ่ายมิเตอร์${title}">
+                    <div class="shot-empty">ยังไม่มีภาพถ่าย</div>
+                </div>
+                <div class="ai empty" id="${side}-ashot" role="button" tabindex="0" aria-label="ขยายภาพที่ AI ใช้อ่าน${title}">
+                    <div class="ai-cap">ภาพที่ AI ใช้อ่าน</div>
+                    <img id="${side}-aimg" alt="ตำแหน่งตัวเลขที่ AI อ่าน${title}">
+                    <div class="ai-empty">ไม่มีภาพที่ AI อ่านสำหรับค่านี้</div>
+                </div>
+                <div class="dial-zone idle" id="${side}-dial">
+                    <div class="meter-assembly">
+                        <div class="brass-pipe"><div class="brass-thread"></div></div>
+                        <div class="meter-body"><div class="meter-face">
+                            <span class="lbl">Water Meter</span>
+                            <div class="counter" id="${side}-counter"></div>
+                            <span class="unit">ลูกบาศก์เมตร (m³)</span>
+                        </div></div>
+                        <div class="brass-pipe"><div class="brass-thread"></div></div>
+                    </div>
+                </div>
+                <div class="reading-foot">
+                    <div class="reading-val fig idle" id="${side}-val">ยังไม่มีค่าที่ผ่านการตรวจ</div>
+                    <div class="reading-meta num" id="${side}-meta"></div>
+                </div>
+            </article>`;
+        }
+        $('proof-grid').innerHTML = buildDial('start', 'ค่ามิเตอร์ต้นเดือน') + buildDial('now', 'ค่ามิเตอร์ล่าสุด');
+
+        function initCounter(id) {
+            const box = $(id);
+            const mk = cls => {
+                const g = document.createElement('div'); g.className = cls;
+                return g;
+            };
+            const black = mk('grp-black'), red = mk('grp-red');
+            const cell = () => {
+                const c = document.createElement('div'); c.className = 'drum';
+                const s = document.createElement('div'); s.className = 'drum-strip';
+                for (let d = 0; d <= 9; d++) { const i = document.createElement('div'); i.textContent = d; s.appendChild(i); }
+                c.appendChild(s); return c;
+            };
+            for (let i = 0; i < 4; i++) black.appendChild(cell());
+            red.appendChild(cell());
+            box.append(black, red);
+        }
+        ['start-counter', 'now-counter'].forEach(initCounter);
+
+        function setCounter(id, value) {
+            const v = Math.max(0, Math.floor(((Number(value) || 0) + 1e-6) * 10));   // หน่วย 0.1 m³
+            const s = String(v).padStart(5, '0').slice(-5);
+            const strips = $(id).querySelectorAll('.drum-strip');
+            strips.forEach((st, i) => { st.style.transform = `translateY(-${parseInt(s[i], 10) * DRUM_H}px)`; });
+        }
+
+        const SHOT = { start: { raw: '', ann: '', title: 'ค่ามิเตอร์ต้นเดือน' }, now: { raw: '', ann: '', title: 'ค่ามิเตอร์ล่าสุด' } };
+        const shotUrl = (u, id) => u ? u + (u.includes('?') ? '&' : '?') + 'v=' + (id || 0) : '';
+        function loadShot(img, wrap, url) {
+            if (!url) { img.removeAttribute('src'); wrap.classList.add('empty'); return; }
+            img.onload = () => wrap.classList.remove('empty');
+            img.onerror = () => { img.removeAttribute('src'); wrap.classList.add('empty'); };
+            if (img.getAttribute('src') !== url) img.src = url; else wrap.classList.remove('empty');
+        }
+        function showShot(side) {
+            const st = SHOT[side];
+            loadShot($(`${side}-img`), $(`${side}-shot`), st.raw);
+            loadShot($(`${side}-aimg`), $(`${side}-ashot`), st.ann);
+        }
+        function setPic(side, raw, ann, id) {
+            const st = SHOT[side];
+            st.raw = shotUrl(raw, id); st.ann = shotUrl(ann, id);
+            showShot(side);
+        }
+        ['start', 'now'].forEach(side => {
+            [['shot', 'img', 'ภาพจริง'], ['ashot', 'aimg', 'ที่ AI อ่าน']].forEach(([w, i, cap]) => {
+                const wrap = $(`${side}-${w}`);
+                const open = () => { const img = $(`${side}-${i}`); if (img.getAttribute('src')) openLightbox(img.getAttribute('src'), `${cap} · ${SHOT[side].title}`); };
+                wrap.addEventListener('click', open);
+                wrap.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+            });
+        });
+
+        function openLightbox(src, cap) { $('lb-img').src = src; $('lb-cap').textContent = cap || ''; $('lightbox').classList.add('open'); }
+        function closeLightbox() { $('lightbox').classList.remove('open'); }
+        $('lightbox').addEventListener('click', closeLightbox);
+
+        function fillSide(side, r) {
+            $(`${side}-time`).textContent = r.has ? (r.time || '-') : '-';
+            setPic(side, r.has ? r.image : '', r.has ? r.annotated : '', r.id);
+            $(`${side}-dial`).classList.toggle('idle', !r.has);
+            setCounter(`${side}-counter`, r.has ? r.value : 0);
+            const val = $(`${side}-val`);
+            if (r.has) { val.classList.remove('idle'); val.innerHTML = `${fmtR(r.value)}<small>m³</small>`; }
+            else { val.classList.add('idle'); val.textContent = 'ยังไม่มีค่าที่ผ่านการตรวจ'; }
+            $(`${side}-meta`).textContent = r.meta || '';
+        }
+
+        /* ---------- เปลี่ยนรหัสผ่าน ---------- */
+        function openChangePassModal() { $('changePassModal').classList.add('open'); setTimeout(() => $('old_pass').focus(), 30); }
+        function closeChangePassModal() {
+            $('changePassModal').classList.remove('open');
+            $('old_pass').value = ''; $('new_pass').value = ''; $('modal_msg').classList.add('is-hidden');
+        }
+        document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeChangePassModal(); closeLightbox(); } });
+        $('changePassModal').addEventListener('click', e => { if (e.target.id === 'changePassModal') closeChangePassModal(); });
+
+        async function submitChangePassword() {
+            const oldP = $('old_pass').value, newP = $('new_pass').value, msg = $('modal_msg');
+            const fail = t => { msg.textContent = t; msg.classList.remove('is-hidden'); };
+            if (!oldP || !newP) return fail('กรอกรหัสผ่านให้ครบทั้งสองช่อง');
+            try {
+                const res = await fetch('/api/change-password', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username: currentHouseNo, old_password: oldP, new_password: newP })
+                });
+                const data = await res.json();
+                if (data.status === 'success') { alert(data.message); closeChangePassModal(); }
+                else fail(data.message || 'เปลี่ยนรหัสผ่านไม่สำเร็จ');
+            } catch (e) { fail('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง'); }
+        }
+
+        /* ---------- กราฟ ---------- */
+        Chart.defaults.font.family = "'IBM Plex Sans Thai', system-ui, sans-serif";
+        const fmtTick = v => Number(v).toLocaleString('th-TH', { maximumFractionDigits: 2 });
+        const tip = (unit, dec) => ({ backgroundColor: '#0d2a33', padding: 10, cornerRadius: 8, displayColors: false,
+            callbacks: { label: c => `${Number(c.parsed.y).toLocaleString('th-TH', { minimumFractionDigits: dec, maximumFractionDigits: dec })} ${unit}` } });
+        const axisX = { grid: { display: false }, ticks: { color: '#566a71', font: { size: 11 }, maxRotation: 0, autoSkip: true } };
+        const axisY = (o) => Object.assign({ grid: { color: '#eef2f1' }, border: { display: false }, ticks: { color: '#566a71', font: { size: 11 }, callback: fmtTick } }, o || {});
+        const baseOpts = (t, y) => ({ responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+            plugins: { legend: { display: false }, tooltip: t }, scales: { x: axisX, y: y } });
+
+        const usageChart = new Chart($('residentUsageChart').getContext('2d'), {
+            type: 'bar', options: baseOpts(tip('m³', 2), axisY({ beginAtZero: true })),
+            data: { labels: [], datasets: [{ label: 'น้ำที่ใช้', data: [], backgroundColor: 'rgba(31,111,139,.82)', hoverBackgroundColor: '#14506a', borderRadius: 4, maxBarThickness: 28 }] }
+        });
+        const costChart = new Chart($('residentCostChart').getContext('2d'), {
+            type: 'line', options: baseOpts(tip('บาท', 2), axisY({ beginAtZero: true })),
+            data: { labels: [], datasets: [{ label: 'ค่าน้ำสะสม', data: [], borderColor: '#b8862f', backgroundColor: 'rgba(184,134,47,.14)', borderWidth: 2.4, pointRadius: 0, pointHoverRadius: 5, pointBackgroundColor: '#b8862f', fill: true, stepped: 'before', spanGaps: false }] }
+        });
+        const cumulativeChart = new Chart($('residentCumulativeChart').getContext('2d'), {
+            type: 'line', options: baseOpts(tip('m³', 1), axisY({ beginAtZero: false, ticks: { color: '#566a71', font: { size: 11 }, callback: v => Number(v).toFixed(1) } })),
+            data: { labels: [], datasets: [{ label: 'เลขหน้าปัด', data: [], borderColor: '#16414d', backgroundColor: 'rgba(22,65,77,.08)', borderWidth: 2.6, pointRadius: 2.5, pointHoverRadius: 5, pointBackgroundColor: '#16414d', fill: true, tension: .15, spanGaps: false }] }
+        });
+
+        const PERIOD_DESC = { '24h': 'แสดงการใช้น้ำแบบ 24 ชั่วโมงของวันนี้', weekly: 'แสดงการใช้น้ำของสัปดาห์นี้', monthly: 'แสดงการใช้น้ำของเดือนนี้ รายวัน', yearly: 'แสดงการใช้น้ำรายเดือนในปีนี้' };
+        const PERIOD_BADGE = { '24h': 'วันนี้', weekly: 'สัปดาห์นี้', monthly: 'เดือนนี้', yearly: 'ปีนี้' };
+        function setResidentPeriod(period) {
+            currentResidentPeriod = period;
+            ['24h', 'weekly', 'monthly', 'yearly'].forEach(p => $(`btn-period-${p}`).classList.toggle('on', p === period));
+            $('chart-desc').textContent = PERIOD_DESC[period] || '';
+            $('period-badge').textContent = PERIOD_BADGE[period] || '';
+            fetchResidentChart();
+        }
+
+        // ตำแหน่งช่วงเวลาปัจจุบันในแต่ละกราฟ (ช่วงหลังจากนี้ยังไม่มาถึง จึงไม่วาด)
+        function cutIndex(period) {
+            const now = new Date();
+            return { '24h': now.getHours(), weekly: (now.getDay() + 6) % 7, monthly: now.getDate() - 1, yearly: now.getMonth() }[period];
+        }
+
+        async function fetchResidentChart() {
+            try {
+                const url = `/api/admin/analytics-chart?scope=single&target=${encodeURIComponent(currentDeviceId)}&period=${currentResidentPeriod}`;
+                const data = await (await fetch(url)).json();
+                const cut = cutIndex(currentResidentPeriod), n = data.labels.length;
+
+                usageChart.data.labels = data.labels;
+                usageChart.data.datasets[0].data = data.usage;
+                usageChart.update();
+
+                let run = 0;
+                const cost = data.labels.map((_, i) => i > cut ? null : (run += (data.cost[i] || 0)));
+                costChart.data.labels = data.labels;
+                costChart.data.datasets[0].data = cost;
+                costChart.options.scales.y.suggestedMax = Number(data.unit_price) || 20;
+                costChart.update();
+
+                const dial = new Array(n).fill(null);
+                let runner = currentMeterVal;
+                for (let i = Math.min(cut, n - 1); i >= 0; i--) { dial[i] = Math.round(runner * 1000) / 1000; runner -= (data.usage[i] || 0); }
+                cumulativeChart.data.labels = data.labels;
+                cumulativeChart.data.datasets[0].data = dial;
+                const vals = dial.filter(v => v !== null);
+                if (vals.length) {   // แกนซ้ายแคบตามค่าจริง ไม่ให้กว้างเกินจนเส้นแบน
+                    const lo = Math.min(...vals), hi = Math.max(...vals), pad = Math.max(0.5, (hi - lo) * 0.15);
+                    cumulativeChart.options.scales.y.min = Math.floor((lo - pad) * 10) / 10;
+                    cumulativeChart.options.scales.y.max = Math.ceil((hi + pad) * 10) / 10;
+                }
+                cumulativeChart.update();
+
+                const total = (data.usage || []).reduce((a, b) => a + (b || 0), 0);
+                $('res-usage-total').textContent = `${total.toFixed(2)} m³`;
+                $('res-cost-total').textContent = `${run.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ฿`;
+                $('res-dial-now').textContent = `${fmtR(currentMeterVal)} m³`;
+                $('resident-rate-indicator').textContent = `อัตรา ${Number(data.unit_price).toFixed(2)} ฿/m³`;
+            } catch (e) {}
+        }
+
+        /* ---------- ประวัติการอ่าน ---------- */
+        async function fetchHistory() {
+            try {
+                const rows = await (await fetch(`/api/admin/reading-log/${encodeURIComponent(currentDeviceId)}?limit=10`)).json();
+                const body = $('histBody');
+                if (!rows || !rows.length) { body.innerHTML = '<tr><td colspan="3" class="empty">ยังไม่มีการบันทึกเลขมิเตอร์</td></tr>'; return; }
+                body.innerHTML = rows.map((r, i) => `<tr>
+                    <td class="num">${esc(r.time)}</td>
+                    <td class="r num val">${fmtR(parseFloat(r.display))}</td>
+                    <td class="r">${r.image ? `<button type="button" class="link-btn" data-i="${i}">ดูภาพ</button>` : '<span style="color:var(--faint)">-</span>'}</td></tr>`).join('');
+                body.querySelectorAll('button[data-i]').forEach(b => b.addEventListener('click', () => {
+                    const r = rows[+b.dataset.i]; openLightbox(r.image, `ภาพมิเตอร์ ${r.time} · ${fmtR(parseFloat(r.display))} m³`);
+                }));
+            } catch (e) {}
+        }
+
+        /* ---------- แผนที่ตำแหน่งมิเตอร์ของบ้าน ---------- */
+        const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
+        const tile = (u, o) => L.tileLayer(u, Object.assign({ maxZoom: 19 }, o));
+        const BASES = {
+            osm: { dark: false, layer: L.layerGroup([tile('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { className: 'tiles-soft', attribution: '© OpenStreetMap contributors' })]) },
+            light: { dark: false, layer: L.layerGroup([
+                tile(ESRI + 'Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 16, attribution: 'Tiles © Esri' }),
+                tile(ESRI + 'Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 16 })]) },
+            satellite: { dark: true, layer: L.layerGroup([tile(ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: 'Tiles © Esri' })]) },
+            hybrid: { dark: true, layer: L.layerGroup([
+                tile(ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: 'Tiles © Esri' }),
+                tile(ESRI + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { attribution: 'Labels © Esri' })]) }
+        };
+        // หมุดมิเตอร์น้ำของบ้านนี้ (สีฟ้าน้ำเงิน) แบบเดียวกับหมุดบน dashboard
+        const OWN_PIN = `<div class="own-pin"><span class="own-pulse"></span><svg viewBox="0 0 36 46" aria-hidden="true">
+            <path d="M18 45C18 45 33.5 29.5 33.5 17A15.5 15.5 0 0 0 2.5 17C2.5 29.5 18 45 18 45Z" fill="#1f6f8b" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>
+            <rect x="5" y="15.2" width="4" height="3.6" rx="1" fill="#fff" opacity=".92"/><rect x="27" y="15.2" width="4" height="3.6" rx="1" fill="#fff" opacity=".92"/>
+            <circle cx="18" cy="17" r="9.3" fill="#fff"/><circle cx="18" cy="17" r="7.2" fill="none" stroke="#1f6f8b" stroke-width="1.2"/>
+            <path d="M18 17l3.9-4.3" stroke="#1f6f8b" stroke-width="1.9" stroke-linecap="round" fill="none"/><circle cx="18" cy="17" r="1.5" fill="#1f6f8b"/>
+            <rect x="14.2" y="19.7" width="7.6" height="3" rx=".7" fill="#1f6f8b"/></svg></div>`;
+        const HM = { map: null, base: null, pin: null, pipes: [], pos: null, nearest: null };
+        const PAL = { light: { main: '#1f6f8b', hi: '#0d2a33', halo: '#fff' }, dark: { main: '#4cc9f0', hi: '#ffffff', halo: '#0b2128' } };
+        const SNAP_M = 10;
+
+        function homeBase(key) {
+            if (key !== 'satellite') key = 'osm';
+            if (HM.base) HM.map.removeLayer(BASES[HM.base].layer);
+            BASES[key].layer.addTo(HM.map); HM.base = key;
+            $('baseSelect').value = key;
+            stylePipes();
+            try { localStorage.setItem('smartwari.res.base', key); } catch (e) {}
+        }
+        function stylePipes() {
+            const p = HM.base && BASES[HM.base].dark ? PAL.dark : PAL.light;
+            HM.pipes.forEach(it => {
+                const hi = it.hi, w = it.baseW || 4;
+                it.halo.setStyle({ color: p.halo, opacity: hi ? .9 : .75 });
+                it.line.setStyle({ color: hi ? p.hi : p.main, weight: hi ? w + 1.5 : w, opacity: .95 });
+            });
+            (HM.joints || []).forEach(j => j.setStyle({ color: p.main, fillColor: p.halo }));
+        }
+        const KXY = lat => [111320 * Math.cos(lat * Math.PI / 180), 111320];
+        function distToSeg(p, a, b) {
+            const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+            let t = l2 ? ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2 : 0; t = Math.max(0, Math.min(1, t));
+            return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
+        }
+
+        // สร้างเครือข่ายท่อแบบเดียวกับหน้าแอดมิน: ต่อปลายท่อที่ขาด -> หาท่อที่ติดกัน -> หาท่อเมน -> ให้น้ำไหลจากเมนมาถึงบ้าน
+        function nearOnSeg(p, a, b) {
+            const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+            const t = l2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)) : 0;
+            const q = [a[0] + t * dx, a[1] + t * dy];
+            return { q, d: Math.hypot(p[0] - q[0], p[1] - q[1]) };
+        }
+        function nearOnLine(p, pts) {
+            let best = { d: Infinity, q: null, seg: 0 };
+            for (let i = 0; i < pts.length - 1; i++) { const r = nearOnSeg(p, pts[i], pts[i + 1]); if (r.d < best.d) best = { d: r.d, q: r.q, seg: i }; }
+            return best;
+        }
+        const d2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
+
+        async function loadHomePipes() {
+            try {
+                const gj = await (await fetch('/api/pipelines-geojson')).json();
+                const [kx, ky] = KXY(HM.pos[0]);
+                const toXY = (lat, lng) => [lng * kx, lat * ky], toLL = q => [q[1] / ky, q[0] / kx];
+                const items = [];
+                (gj.features || []).forEach(f => {
+                    const g = f.geometry; if (!g) return;
+                    const parts = g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : [];
+                    parts.forEach(c => { if (c && c.length >= 2) items.push({ idx: items.length, name: f.properties.pipe_name || '', type: f.properties.pipe_type || '',
+                        pts: c.map(([lng, lat]) => toXY(lat, lng)), adj: [], parent: -1, depth: Infinity }); });
+                });
+                items.forEach(it => [0, it.pts.length - 1].forEach(ei => {
+                    const p = it.pts[ei]; let best = null;
+                    items.forEach(o => { if (o === it) return; const r = nearOnLine(p, o.pts); if (!best || r.d < best.d) best = { d: r.d, q: r.q, seg: r.seg, o }; });
+                    if (best && best.d <= SNAP_M && best.d > 0.05) {
+                        it.pts[ei] = best.q;
+                        const o = best.o, a = o.pts[best.seg], b = o.pts[best.seg + 1];
+                        if (d2(best.q, a) > 0.09 && d2(best.q, b) > 0.09) o.pts.splice(best.seg + 1, 0, best.q);
+                    }
+                }));
+                items.forEach(it => { it.len = it.pts.slice(1).reduce((s, q, i) => s + Math.sqrt(d2(q, it.pts[i])), 0); });
+                for (let i = 0; i < items.length; i++) for (let j = 0; j < items.length; j++) {
+                    if (i === j) continue;
+                    [0, items[i].pts.length - 1].forEach(ei => {
+                        const p = items[i].pts[ei];
+                        if (nearOnLine(p, items[j].pts).d <= 0.5) {
+                            if (!items[i].adj.some(x => x.j === j)) items[i].adj.push({ j, p });
+                            if (!items[j].adj.some(x => x.j === i)) items[j].adj.push({ j: i, p });
+                        }
+                    });
+                }
+                const mainRe = /main|trunk|เมน|หลัก/i;
+                let cand = items.filter(it => mainRe.test(it.name + ' ' + it.type)); if (!cand.length) cand = items;
+                let root = -1, bl = -1; cand.forEach(it => { if (it.len > bl) { bl = it.len; root = it.idx; } });
+                if (root >= 0) {
+                    items[root].depth = 0; const q = [root];
+                    while (q.length) { const u = q.shift(); items[u].adj.forEach(({ j, p }) => { if (items[j].depth === Infinity) { items[j].depth = items[u].depth + 1; items[j].parent = u; items[j].joint = p; q.push(j); } }); }
+                    items.forEach(it => { if (it.parent >= 0) { const f = it.pts[0], l = it.pts[it.pts.length - 1]; if (d2(l, it.joint) < d2(f, it.joint)) it.pts.reverse(); } });
+                }
+                // ท่อที่บ้านนี้ต่ออยู่ + เส้นทางย้อนไปถึงท่อเมน
+                const me = toXY(HM.pos[0], HM.pos[1]); let near = null;
+                items.forEach(it => { const r = nearOnLine(me, it.pts); it.d = r.d; if (!near || r.d < near.d) near = it; });
+                if (near && near.d > 80) near = null;
+                const route = new Set(); for (let k = near ? near.idx : -1; k >= 0 && !route.has(k); k = items[k].parent) route.add(k);
+                HM.joints = [];
+                // แสดงเฉพาะท่อที่มาถึงบ้านนี้ (จากท่อเมนมาถึงท่อที่มิเตอร์ต่ออยู่) ไม่แสดงท่อสาขาของบ้านอื่น
+                items.filter(it => route.has(it.idx)).forEach(it => {
+                    const ll = it.pts.map(toLL), w = it.depth === 0 ? 7 : it.depth === 1 ? 5.5 : 4;
+                    it.hi = route.has(it.idx); it.baseW = w;
+                    it.halo = L.polyline(ll, { color: '#fff', weight: w + 3, opacity: .75, interactive: false }).addTo(HM.map);
+                    it.line = L.polyline(ll, { color: '#1f6f8b', weight: w, opacity: .95, lineCap: 'round', lineJoin: 'round' }).addTo(HM.map);
+                    it.line.bindTooltip(esc(it.name || 'ท่อประปา'), { sticky: true });
+                    if (it.depth !== Infinity) L.polyline(ll, { color: '#e9fbff', weight: Math.max(3, w - 1), opacity: 1, className: 'pipe-flow home-flow', interactive: false }).addTo(HM.map);
+                    HM.pipes.push(it);
+                });
+                const seen = new Set();
+                items.filter(it => route.has(it.idx)).forEach(it => it.adj.filter(a => route.has(a.j)).forEach(({ p }) => {
+                    const k = p[0].toFixed(1) + ',' + p[1].toFixed(1); if (seen.has(k)) return; seen.add(k);
+                    HM.joints.push(L.circleMarker(toLL(p), { radius: 4, weight: 2, fillOpacity: 1, interactive: false }).addTo(HM.map));
+                }));
+                HM.pin && HM.pin.bringToFront && HM.pin.bringToFront();
+                stylePipes();
+                const gm = `https://www.google.com/maps?q=${HM.pos[0]},${HM.pos[1]}`;
+                $('map-info').innerHTML = (near
+                    ? `<span>มิเตอร์ติดกับ <b>${esc(near.name || 'ท่อประปา')}</b> · ห่างจากแนวท่อประมาณ ${Math.max(1, Math.round(near.d))} เมตร</span>`
+                    : `<span>${items.length ? 'ไม่พบแนวท่อใกล้มิเตอร์ (ไกลเกิน 80 เมตร)' : 'ยังไม่มีข้อมูลแนวท่อประปาในระบบ'}</span>`)
+                    + `<a href="${gm}" target="_blank" rel="noopener">เปิดใน Google Maps</a>`;
+            } catch (e) {}
+        }
+
+        function initHomeMap(lat, lng, label) {
+            if (HM.map) { HM.pos = [lat, lng]; HM.pin.setLatLng(HM.pos); return; }
+            HM.pos = [lat, lng];
+            HM.map = L.map('homeMap', { zoomControl: false }).setView(HM.pos, 18);
+            L.control.zoom({ position: 'bottomright' }).addTo(HM.map);
+            L.control.scale({ position: 'bottomleft', imperial: false, maxWidth: 110 }).addTo(HM.map);
+            let k = 'osm'; try { k = localStorage.getItem('smartwari.res.base') || 'osm'; } catch (e) {}
+            homeBase(k);
+            HM.pin = L.marker(HM.pos, { icon: L.divIcon({ className: '', html: OWN_PIN, iconSize: [40, 51], iconAnchor: [20, 51], tooltipAnchor: [0, -46] }), zIndexOffset: 1000 }).addTo(HM.map);
+            HM.pin.bindTooltip(esc(label), { permanent: true, direction: 'top', offset: [0, 0], className: 'own-tip' });
+            loadHomePipes();
+        }
+        $('baseSelect').addEventListener('change', e => homeBase(e.target.value));
+        $('homeBtn').addEventListener('click', () => { if (HM.map && HM.pos) HM.map.flyTo(HM.pos, 18, { duration: .6 }); });
+
+        const mapPanel = $('mapPanel');
+        const isMapFull = () => document.fullscreenElement === mapPanel || mapPanel.classList.contains('map-full');
+        function syncFull() {
+            $('fullBtn').textContent = isMapFull() ? 'ย่อแผนที่' : 'เต็มจอ';
+            document.body.classList.toggle('no-scroll', mapPanel.classList.contains('map-full'));
+            [80, 350].forEach(t => setTimeout(() => HM.map && HM.map.invalidateSize(), t));
+        }
+        $('fullBtn').addEventListener('click', async () => {
+            if (isMapFull()) { mapPanel.classList.remove('map-full'); if (document.fullscreenElement) { try { await document.exitFullscreen(); } catch (e) {} } }
+            else if (mapPanel.requestFullscreen) { try { await mapPanel.requestFullscreen(); } catch (e) { mapPanel.classList.add('map-full'); } }
+            else mapPanel.classList.add('map-full');
+            syncFull();
+        });
+        document.addEventListener('fullscreenchange', syncFull);
+        document.addEventListener('keydown', e => { if (e.key === 'Escape' && mapPanel.classList.contains('map-full')) $('fullBtn').click(); });
+
+        /* ---------- ข้อมูลบ้าน ---------- */
+        async function fetchResidentData() {
+            try {
+                const d = await (await fetch(`/api/admin/meter-detail/${encodeURIComponent(currentDeviceId)}`)).json();
+                if (d.status !== 'success') {
+                    $('disp-house').textContent = 'ไม่พบข้อมูลมิเตอร์';
+                    $('sync-text').textContent = 'ติดต่อนิติบุคคลเพื่อตรวจสอบการลงทะเบียนมิเตอร์';
+                    return;
+                }
+                currentHouseNo = d.house_no;
+                currentWaterPrice = d.unit_price;
+                currentMeterVal = d.current_reading;
+                if (d.lat != null && d.lng != null && !isNaN(+d.lat) && !isNaN(+d.lng)) initHomeMap(+d.lat, +d.lng, (d.house_no && d.house_no !== d.device_id) ? `บ้านเลขที่ ${d.house_no}` : d.device_id);
+                else if (!HM.map) $('map-info').textContent = 'ยังไม่ได้ระบุพิกัดมิเตอร์ของบ้านนี้ ติดต่อนิติบุคคลเพื่อเพิ่มตำแหน่ง';
+
+                $('disp-house').textContent = (d.house_no && d.house_no !== d.device_id) ? `บ้านเลขที่ ${d.house_no}` : d.device_id;
+                $('disp-zone').textContent = `โซน ${d.zone || '-'}`;
+                $('disp-device').textContent = d.device_id;
+
+                const online = !!d.is_online;
+                $('nav-dot').classList.toggle('off', !online);
+                $('nav-online-text').textContent = online ? 'มิเตอร์ออนไลน์' : 'มิเตอร์ออฟไลน์';
+
+                const al = $('alert-box');
+                if (d.alert) {
+                    al.innerHTML = `<b>ตรวจพบการใช้น้ำสูงผิดปกติ</b> · ${esc(d.alert_text)} ลองตรวจก๊อกน้ำ ชักโครก และท่อว่ามีน้ำรั่วหรือเปิดทิ้งไว้หรือไม่ ถ้าไม่พบให้แจ้งนิติบุคคล`;
+                    al.classList.remove('is-hidden');
+                } else al.classList.add('is-hidden');
+
+                const usage = d.usage_m3 || 0, rate = d.unit_price || currentWaterPrice;
+                $('diff-usage').textContent = fmtI(usage);
+                $('total-cost').textContent = fmtBaht(d.total_cost);
+                // คาดการณ์สิ้นเดือน: เฉลี่ยการใช้ต่อวันที่ผ่านมา แล้วคิดเงินจากเลขเต็มเหมือนบิลจริง (เป็นค่าประมาณเท่านั้น)
+                const dNow = new Date(), dayN = dNow.getDate(), dim = new Date(dNow.getFullYear(), dNow.getMonth() + 1, 0).getDate();
+                const dec = Math.max((d.current_reading || 0) - (d.start_reading || 0), 0), s0 = d.start_reading || 0;
+                const projM3 = dec > 0 ? Math.floor(s0 + dec / dayN * dim + 1e-6) - Math.floor(s0 + 1e-6) : 0;
+                $('stat-rate-info').innerHTML = `อัตรา ${Number(rate).toFixed(2)} บาท/m³` + (dec > 0 ? `<br>คาดสิ้นเดือน ≈ ${fmtBaht(projM3 * rate)} บาท (ประมาณการ)` : '');
+                $('diff-liters').textContent = `≈ ${(usage * 1000).toLocaleString('th-TH')} ลิตร` + (dec > 0 ? ` · เฉลี่ย ${(dec / dayN).toFixed(2)} m³/วัน` : '');
+                $('current-time-text').textContent = d.current_reading_id ? d.current_time : 'ยังไม่มีข้อมูล';
+                $('sync-text').textContent = d.current_reading_id ? (online ? 'ซิงค์ข้อมูลล่าสุดเรียบร้อย' : 'มิเตอร์ไม่ได้ส่งข้อมูลเกิน 2 วัน') : 'รอข้อมูลจากมิเตอร์';
+
+                const hasStart = !!d.start_reading_id || (d.start_reading || 0) > 0, hasNow = !!d.current_reading_id;
+                fillSide('start', { has: hasStart, value: d.start_reading, time: d.start_time, image: d.start_image, annotated: d.start_annotated, id: d.start_reading_id,
+                                    meta: '' });
+                fillSide('now', { has: hasNow, value: d.current_reading, time: d.current_time, image: d.current_image, annotated: d.current_annotated, id: d.current_reading_id,
+                                  meta: '' });
+
+                $('math-curr-val').textContent = fmtI(d.current_reading);
+                $('math-prev-val').textContent = fmtI(d.start_reading);
+                $('calc-diff-m3').innerHTML = `${fmtI(usage)}<small>m³</small>`;
+                $('calc-unit-rate').innerHTML = `${Number(rate).toFixed(2)}<small>฿/m³</small>`;
+                $('calc-total-baht').innerHTML = `${fmtBaht(d.total_cost)}<small>บาท</small>`;
+            } catch (e) {}
+        }
+
+        (async () => { await fetchResidentData(); await fetchResidentChart(); fetchHistory(); })();
+        setInterval(fetchResidentData, 10000);
+        setInterval(fetchResidentChart, 30000);
+        setInterval(fetchHistory, 30000);
+    </script>
+</body>
+</html>
